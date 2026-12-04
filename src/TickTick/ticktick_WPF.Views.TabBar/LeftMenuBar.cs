@@ -198,11 +198,79 @@ public class LeftMenuBar : UserControl, IComponentConnector
 		}
 	}
 
+	private static string CustomAvatarPath => System.IO.Path.Combine(
+		Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tick_Tick", "Avatar", "custom.png");
+
+	private static bool TryLoadCustomAvatar(out BitmapImage image)
+	{
+		image = null;
+		try
+		{
+			if (!System.IO.File.Exists(CustomAvatarPath)) return false;
+			var bmp = new BitmapImage();
+			using (var fs = new System.IO.FileStream(CustomAvatarPath, System.IO.FileMode.Open, System.IO.FileAccess.Read))
+			{
+				bmp.BeginInit();
+				bmp.CacheOption = BitmapCacheOption.OnLoad;
+				bmp.StreamSource = fs;
+				bmp.EndInit();
+			}
+			bmp.Freeze();
+			image = bmp;
+			return true;
+		}
+		catch { return false; }
+	}
+
+	private void ChangeAvatar()
+	{
+		var dlg = new Microsoft.Win32.OpenFileDialog
+		{
+			Title = "选择头像图片",
+			Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.webp|所有文件|*.*"
+		};
+		if (dlg.ShowDialog() != true) return;
+		try
+		{
+			var bmp = new BitmapImage();
+			using (var fs = new System.IO.FileStream(dlg.FileName, System.IO.FileMode.Open, System.IO.FileAccess.Read))
+			{
+				bmp.BeginInit();
+				bmp.CacheOption = BitmapCacheOption.OnLoad;
+				bmp.StreamSource = fs;
+				bmp.EndInit();
+			}
+			var cropper = new CropAvatarWindow(bmp) { Owner = App.Window };
+			cropper.ShowDialog();
+			if (!cropper.Confirmed) return;
+			var png = cropper.GetCroppedPng();
+			if (png == null) return;
+			var dir = System.IO.Path.GetDirectoryName(CustomAvatarPath);
+			if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+			System.IO.File.WriteAllBytes(CustomAvatarPath, png);
+			if (TryLoadCustomAvatar(out var img))
+			{
+				HeadimgImage.ImageSource = img;
+				Utils.Toast("头像已更新");
+			}
+		}
+		catch (Exception ex)
+		{
+			Utils.Toast("更换失败: " + ex.Message);
+		}
+	}
+
 	public async void RefreshHead()
 	{
 		_ = 1;
 		try
 		{
+			if (TryLoadCustomAvatar(out var custom))
+			{
+				HeadimgImage.ImageSource = custom;
+				SetProCrown();
+				return;
+			}
 			UserInfoModel userInfo = await UserManager.GetUserInfo();
 			if (userInfo != null)
 			{
@@ -290,6 +358,7 @@ public class LeftMenuBar : UserControl, IComponentConnector
 	{
 		List<CustomMenuItemViewModel> list = new List<CustomMenuItemViewModel>
 		{
+			new CustomMenuItemViewModel("ChangeAvatar", "更换头像", Utils.GetGeometry("Ic.Tabbar.SettingLinear")),
 			new CustomMenuItemViewModel("Settings", Utils.GetString("Settings"), Utils.GetGeometry("Ic.Tabbar.SettingLinear")),
 			new CustomMenuItemViewModel("Logout", Utils.GetString("PublicLogout"), Utils.GetGeometry("Ic.Tabbar.Logout"))
 		};
@@ -323,6 +392,9 @@ public class LeftMenuBar : UserControl, IComponentConnector
 		case "Sync":
 			UserActCollectUtils.AddClickEvent("tab_bar", "click", "sync");
 			break;
+		case "ChangeAvatar":
+			ChangeAvatar();
+			break;
 		case "Settings":
 			UserActCollectUtils.AddClickEvent("tab_bar", "user", "settings");
 			ShowSettingDialog();
@@ -333,7 +405,7 @@ public class LeftMenuBar : UserControl, IComponentConnector
 			break;
 		case "Feedback":
 			UserActCollectUtils.AddClickEvent("tab_bar", "three_dots", "feedback");
-			Utils.TryProcessStartUrl(FeedbackMail);
+			Utils.TryProcessStartUrl(GitHubUrl);
 			break;
 		case "ManageTeam":
 		{
@@ -442,7 +514,8 @@ public class LeftMenuBar : UserControl, IComponentConnector
 	{
 		try
 		{
-			HeadimgImage.ImageSource = AvatarHelper.GetDefaultAvatar();
+			if (TryLoadCustomAvatar(out var custom)) HeadimgImage.ImageSource = custom;
+			else HeadimgImage.ImageSource = AvatarHelper.GetDefaultAvatar();
 		}
 		catch (Exception)
 		{

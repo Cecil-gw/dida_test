@@ -339,25 +339,31 @@ public class App : System.Windows.Application, IS2CMessages
 				TaskDllInitializer.Init();
 				TTCalendarDllInitializer.Init();
 			}, 1000, null, "SetLanguageAndIcon");
+			// 登录窗口是唯一窗口时,WPF 默认会因"最后一个窗口关闭"而关停整个应用,
+			// 导致登录成功后主窗口创建失败、后台线程 Dispatcher 崩溃。
+			// 登录期间改为显式关闭,主窗口就绪后再恢复默认。
+			System.Windows.Application.Current.ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown;
+			Views.LoginDialog.ShowLocalGate();
 			if (LocalSettings.Settings.LoginUserId == "")
 			{
 				FirstUse = false;
 				LocalSettings.Settings.LoginUserId = "localuser";
-				LocalSettings.Settings.LoginUserName = "Local";
+				if (string.IsNullOrEmpty(LocalSettings.Settings.LoginUserName))
+				{
+					LocalSettings.Settings.LoginUserName = "Local";
+				}
 				LocalSettings.Settings.Save();
 			}
-			else
+			bool show = true;
+			if (IsHideStart)
 			{
-				bool show = true;
-				if (IsHideStart)
-				{
-					show = (!IsHideStart && LocalSettings.Settings.Common.ShowWhenStart == 0) || LocalSettings.Settings.Common.ShowWhenStart == 1;
-				}
-				ShowMainWindow(show, delay: false, isStart: true);
-				await Task.Delay(4000);
-				JumpHelper.InitJumpList();
-				JumpHelper.InitChangeEvents();
+				show = (!IsHideStart && LocalSettings.Settings.Common.ShowWhenStart == 0) || LocalSettings.Settings.Common.ShowWhenStart == 1;
 			}
+			ShowMainWindow(show, delay: false, isStart: true);
+			await Task.Delay(4000);
+			System.Windows.Application.Current.ShutdownMode = System.Windows.ShutdownMode.OnLastWindowClose;
+			JumpHelper.InitJumpList();
+			JumpHelper.InitChangeEvents();
 			SetStickyFontSize();
 			MemoryHelper.Cracker();
 			InitReminderTimer();
@@ -1328,26 +1334,10 @@ public class App : System.Windows.Application, IS2CMessages
 				restart = true;
 			}
 			_isUnhandledException = true;
-			Exception exception = e.Exception;
-			ExceptionDialogSession session = new ExceptionDialogSession(exception, () => new UnhandledExceptionWindow(exception, restart), delegate(Window window)
-			{
-				((UnhandledExceptionWindow)window).CloseForNativeFallback();
-			}, delegate
-			{
-				ShowNativeExceptionWindow(exception, restart);
-			});
-			_exceptionDialogSession = session;
-			if (RenderFailureRecovery.IsRenderFailure(e.Exception))
-			{
-				ExceptionWindowDiagnostics.LogRenderFailure(Window);
-			}
 			UtilLog.Error("DispatcherUnhandledException() " + e.Exception);
-			System.IO.File.AppendAllText(@"C:\\114514\\dida\\ticktick-wpf-custom\\docs\\unhandled_exceptions.log", DateTime.Now + " " + e.Exception + "\r\n");
+			WriteCrashReport(e.Exception, "UiThread");
 			UserActCollectUtils.SendException(e.Exception, ExceptionType.UiThread);
-			Utils.RunOnUiThread(base.Dispatcher, delegate
-			{
-				ShowExceptionWindow(exception, session);
-			});
+			Environment.Exit(1);
 		}
 		e.Handled = true;
 	}
@@ -1357,8 +1347,35 @@ public class App : System.Windows.Application, IS2CMessages
 		if (e.ExceptionObject is Exception ex && ex.GetType().ToString() != "System.Threading.ThreadAbortException" && ex.GetType().ToString() != "System.Threading.Tasks.TaskCanceledException")
 		{
 			UtilLog.Error("CurrentDomain_UnhandledException() " + ex);
-			System.IO.File.AppendAllText(@"C:\\114514\\dida\\ticktick-wpf-custom\\docs\\unhandled_exceptions.log", DateTime.Now + " " + ex + "\r\n");
+			WriteCrashReport(ex, "BackgroundThread");
 			UserActCollectUtils.SendException(ex, ExceptionType.OtherThread);
+			if (!(ex is System.Threading.ThreadAbortException))
+			{
+				Environment.Exit(1);
+			}
+		}
+	}
+
+	private static void WriteCrashReport(Exception ex, string source)
+	{
+		try
+		{
+			string dir = System.IO.Path.Combine(
+				Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Tick_Tick", "CrashReports");
+			System.IO.Directory.CreateDirectory(dir);
+			string file = System.IO.Path.Combine(dir, "crash_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt");
+			System.IO.File.WriteAllText(file,
+				"Time: " + DateTime.Now + "\r\nSource: " + source + "\r\nVersion: " + Utils.GetVersion() + "\r\n\r\n" + ex + "\r\n\r\nStackTrace:\r\n" + ex.StackTrace);
+		}
+		catch
+		{
+		}
+		try
+		{
+			System.IO.File.AppendAllText(@"C:\\114514\\dida\\ticktick-wpf-custom\\docs\\unhandled_exceptions.log", DateTime.Now + " " + ex + "\r\n" + ex.StackTrace + "\r\n");
+		}
+		catch
+		{
 		}
 	}
 

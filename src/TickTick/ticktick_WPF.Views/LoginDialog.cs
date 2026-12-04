@@ -163,6 +163,125 @@ public class LoginDialog : Window, IComponentConnector
 
 	public static bool FirstDownload { get; set; }
 
+	private bool _localMode;
+	private bool _localRegister;
+	private int _localFails;
+	public static bool LocalGateOk;
+
+	public static void ShowLocalGate()
+	{
+		LocalGateOk = false;
+		bool has = LocalLoginGate.HasCredentials();
+		var dlg = new LoginDialog(localMode: true, register: !has);
+		dlg.ShowDialog();
+		// 关闭/取消登录窗口时不允许进入软件
+		if (!LocalGateOk) Environment.Exit(0);
+	}
+
+	public LoginDialog(bool localMode, bool register)
+		: this()
+	{
+		_localMode = localMode;
+		_localRegister = register;
+		if (localMode) ApplyLocalMode();
+	}
+
+	private void ApplyLocalMode()
+	{
+		try
+		{
+			System.IO.File.AppendAllText(@"C:\\114514\\dida\\ticktick-wpf-custom\\docs\\gate_debug.log",
+				DateTime.Now + " ApplyLocalMode begin\r\n");
+			WelcomeTitle.Text = _localRegister ? "创建本地账号" : "欢迎回来";
+			homeGrid.Visibility = Visibility.Collapsed;
+			if (WeChatLogin != null) WeChatLogin.Visibility = Visibility.Collapsed;
+			if (ThirdLoginZnGrid != null) ThirdLoginZnGrid.Visibility = Visibility.Collapsed;
+			if (ThirdLoginEnGrid != null) ThirdLoginEnGrid.Visibility = Visibility.Collapsed;
+			ReturnGrid.Visibility = Visibility.Collapsed;
+			if (OtherWayGrid != null) OtherWayGrid.Visibility = Visibility.Collapsed;
+			SwitchAnotherWayText.Visibility = Visibility.Collapsed;
+			CaptchaGrid.Visibility = Visibility.Collapsed;
+			VerifyGrid.Visibility = Visibility.Collapsed;
+			VerifyMessage.Visibility = Visibility.Collapsed;
+			if (AgreePanel != null) AgreePanel.Visibility = Visibility.Collapsed;
+			if (AgreePopup != null) AgreePopup.Visibility = Visibility.Collapsed;
+			if (ForgetAndSignupGrid != null) ForgetAndSignupGrid.Visibility = Visibility.Collapsed;
+			if (SwitchSignUpText != null) SwitchSignUpText.Visibility = Visibility.Collapsed;
+			if (SwitchSignInText != null) SwitchSignInText.Visibility = Visibility.Collapsed;
+			InputGrid.Visibility = Visibility.Visible;
+			AccountGrid.Visibility = Visibility.Visible;
+			passwordPasswordBox.Visibility = Visibility.Visible;
+			passwordPasswordBox.IsEnabled = true;
+			SignTitle.Text = _localRegister ? "设置本地账号密码" : "输入本地密码";
+			SignTitle.Margin = new Thickness(0.0, 130.0, 0.0, 0.0);
+			OkText.Text = _localRegister ? "创建并进入" : "登 录";
+			OkButton.IsEnabled = true;
+			emailTextBlock.Tag = "账号";
+			if (_localRegister)
+			{
+				string def = "Local";
+				try { if (!string.IsNullOrEmpty(LocalSettings.Settings.LoginUserName)) def = LocalSettings.Settings.LoginUserName; } catch { }
+				emailTextBlock.Text = def;
+			}
+			else
+			{
+				try { emailTextBlock.Text = LocalLoginGate.GetSavedUser(); } catch { }
+				emailTextBlock.IsReadOnly = true;
+			}
+			passwordPasswordBox.Tag = "密码";
+			base.Title = Utils.GetAppName();
+			System.IO.File.AppendAllText(@"C:\\114514\\dida\\ticktick-wpf-custom\\docs\\gate_debug.log",
+				DateTime.Now + " ApplyLocalMode done\r\n");
+		}
+		catch (Exception ex)
+		{
+			try
+			{
+				System.IO.File.AppendAllText(@"C:\\114514\\dida\\ticktick-wpf-custom\\docs\\gate_debug.log",
+					DateTime.Now + " ApplyLocalMode EX: " + ex + "\r\n");
+			}
+			catch { }
+		}
+	}
+
+	private void HandleLocalOk()
+	{
+		string user = emailTextBlock.Text.Trim();
+		string pw = passwordPasswordBox.Password ?? "";
+		if (_localRegister)
+		{
+			string err = LocalLoginGate.RegisterUser(user, pw);
+			if (err != null)
+			{
+				PasswordRemainderTimesText.Text = err;
+				return;
+			}
+			LocalGateOk = true;
+			Close();
+			return;
+		}
+		if (LocalLoginGate.VerifyPassword(pw))
+		{
+			LocalGateOk = true;
+			Close();
+			return;
+		}
+		_localFails++;
+		if (_localFails >= 5)
+		{
+			PasswordRemainderTimesText.Text = "尝试次数过多,软件即将退出";
+			Dispatcher.InvokeAsync(async delegate
+			{
+				await System.Threading.Tasks.Task.Delay(1200);
+				Environment.Exit(0);
+			});
+			return;
+		}
+		PasswordRemainderTimesText.Text = "密码错误,还可尝试 " + (5 - _localFails) + " 次";
+		passwordPasswordBox.Clear();
+		passwordPasswordBox.Focus();
+	}
+
 	public LoginDialog()
 	{
 		InitializeComponent();
@@ -272,6 +391,11 @@ public class LoginDialog : Window, IComponentConnector
 
 	private void InputKeyDown(object sender, KeyEventArgs e)
 	{
+		if (_localMode)
+		{
+			if (e.Key == Key.Return) OkButton_Click(null, null);
+			return;
+		}
 		if (e.Key == Key.Return && !HandleEnterKeyDown(sender))
 		{
 			OkButton_Click(null, null);
@@ -838,6 +962,11 @@ public class LoginDialog : Window, IComponentConnector
 
 	private void OkButton_Click(object sender, RoutedEventArgs e)
 	{
+		if (_localMode)
+		{
+			HandleLocalOk();
+			return;
+		}
 		if (_verifyMfa)
 		{
 			VerifyMfaCode();
@@ -909,6 +1038,12 @@ public class LoginDialog : Window, IComponentConnector
 
 	protected override void OnClosing(CancelEventArgs e)
 	{
+		if (_localMode)
+		{
+			// 本地登录门:成功后由启动流程接管,不触发原版关停逻辑
+			base.OnClosing(e);
+			return;
+		}
 		if (LocalSettings.Settings.LoginUserId == "")
 		{
 			Application.Current?.Shutdown();

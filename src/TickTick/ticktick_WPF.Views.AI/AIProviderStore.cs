@@ -17,6 +17,13 @@ public class AIProvider
     public int? max_tokens { get; set; }
     public string note { get; set; } = "";
     public bool is_official { get; set; }
+
+    // 网络代理: none=直连, system=系统代理, manual=手动配置
+    public string proxy_mode { get; set; } = "none";
+    public string proxy_host { get; set; } = "";
+    public int proxy_port { get; set; }
+    public string proxy_user { get; set; } = "";
+    public string proxy_pass { get; set; } = "";
 }
 
 public static class AIProviderStore

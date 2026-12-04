@@ -701,7 +701,7 @@ public class LocalSettings : INotifyPropertyChanged
 	{
 		get
 		{
-			return SettingsModel.IsPro;
+			return true; // local version: pro always unlocked
 		}
 		set
 		{

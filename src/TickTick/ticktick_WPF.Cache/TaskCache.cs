@@ -371,7 +371,12 @@ public static class TaskCache
 
 	public static List<TaskBaseViewModel> GetAllSubTasksById(string id, string projectId)
 	{
-		return (from t in GetTaskNode(id, projectId)?.GetAllChildrenValue()
+		var children = GetTaskNode(id, projectId)?.GetAllChildrenValue();
+		if (children == null)
+		{
+			return new List<TaskBaseViewModel>();
+		}
+		return (from t in children
 			where t != null
 			select t).ToList();
 	}

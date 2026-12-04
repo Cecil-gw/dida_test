@@ -1375,16 +1375,10 @@ public class MainWindow : MyWindow, IListViewParent, IKeyBinding, IThemeable, IT
 
 	public void ToggleAIFloatingWindow()
 	{
-		if (LocalSettings.Settings.EnableAI && !_aiClientHostState.IsTemporarilySuppressed && _aiClientHostState.Presentation != AIClientPresentation.FullScreen)
+		if (LocalSettings.Settings.EnableAI)
 		{
 			UserActCollectUtils.AddShortCutEvent("AI", "toggle_floating_window");
-			if (_aiClientHostState.Presentation == AIClientPresentation.Floating)
-			{
-				OnAIFloatingWindowCollapseRequested(_aiFloatingWindow, EventArgs.Empty);
-				return;
-			}
-			_aiClientHostState.RestoreFloatingEntry();
-			OnAIFloatingEntryClick(null, null);
+			SwitchModule(DisplayModule.AI, force: true, click: true);
 		}
 	}
 
@@ -2181,15 +2175,8 @@ public class MainWindow : MyWindow, IListViewParent, IKeyBinding, IThemeable, IT
 		HideAIFloatingEntryGuide();
 		if (LocalSettings.Settings.EnableAI)
 		{
-			if (!HasAIAssistantPrivacyConsent())
-			{
-				SwitchModule(DisplayModule.AI, force: true, click: true);
-			}
-			else if (_aiClientHostState.TryOpenFloatingWindow())
-			{
-				GetOrCreateAIWorkspaceView().RefreshConversationsAsync();
-				GetOrCreateAIConversationView().RefreshGreetingAsync();
-			}
+			// local version: floating entry opens the same local AI chat as the AI tab
+			SwitchModule(DisplayModule.AI, force: true, click: true);
 		}
 	}
 

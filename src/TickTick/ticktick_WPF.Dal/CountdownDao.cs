@@ -684,7 +684,17 @@ public static class CountdownDao
 
 	private static int GetNextSpringFestivalDate()
 	{
-		return 20250129;
+		// lunar new year dates (gregorian): 2026-02-17, 2027-02-06, 2028-01-26, 2029-02-13, 2030-02-03
+		int[] dates = { 20260217, 20270206, 20280126, 20290213, 20300203 };
+		int today = int.Parse(DateTime.Now.ToString("yyyyMMdd"));
+		foreach (int d in dates)
+		{
+			if (d >= today)
+			{
+				return d;
+			}
+		}
+		return 20310203;
 	}
 
 	private static int GetNextNewYearDate()

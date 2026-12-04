@@ -168,6 +168,7 @@ public class UserManager
 		{
 			return;
 		}
+		LocalSettings.Settings.IsPro = true; // local version: skip server check
 		if (userModel.pro && userModel.proEndDate > DateTime.Now)
 		{
 			LocalSettings.Settings.IsPro = true;
